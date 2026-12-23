@@ -566,6 +566,52 @@ public class TestAbstractAjpProcessor extends TomcatBaseTest {
     }
 
     /*
+     * Regression test for CVE-2026-78383. When a request is rejected the
+     * connection is closed so the processor must not try to swallow the
+     * request body. A client that declares a request body but never sends it
+     * must still receive the complete response, including the end message,
+     * rather than the processing thread being blocked waiting for a body that
+     * will never arrive.
+     */
+    @Test
+    public void testErrorDoesNotSwallowRequestBody() throws Exception {
+        Tomcat tomcat = getTomcatInstance();
+        tomcat.getConnector().setProperty("secret", "RIGHTSECRET");
+        tomcat.start();
+
+        // No file system docBase required
+        Context ctx = tomcat.addContext("", null);
+
+        Tomcat.addServlet(ctx, "helloWorld", new HelloWorldServlet());
+        ctx.addServletMappingDecoded("/", "helloWorld");
+
+        SimpleAjpClient ajpClient = new SimpleAjpClient();
+
+        ajpClient.setPort(getPort());
+
+        // Fail rather than block if the server waits for the request body
+        ajpClient.connect(10000);
+        try {
+            validateCpong(ajpClient.cping());
+
+            // No secret so the request is rejected. Declare a request body
+            // but do not send it.
+            TesterAjpMessage forwardMessage = ajpClient.createForwardMessage();
+            forwardMessage.addHeader(0xA008, "1000000");
+            forwardMessage.end();
+
+            TesterAjpMessage responseHeaders = ajpClient.sendMessage(forwardMessage);
+            // Expect 3 packets: headers, body, end (and close)
+            validateResponseHeaders(responseHeaders, 403, "403");
+            TesterAjpMessage responseBody = ajpClient.readMessage();
+            validateResponseBody(responseBody, "<p><b>Type</b> Status Report</p>");
+            validateResponseEnd(ajpClient.readMessage(), false);
+        } finally {
+            ajpClient.disconnect();
+        }
+    }
+
+    /*
      * Regression test for CVE-2026-43514. The AJP secret has to be compared
      * using an algorithm that always examines every byte of the supplied secret
      * so that the time taken does not leak how much of the secret was correct.

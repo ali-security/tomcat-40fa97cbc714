@@ -72,7 +72,9 @@ public class TestJaspicAuthException extends TomcatBaseTest {
             int rc = getUrl("http://localhost:" + getPort() + "/", res, null);
 
             Assert.assertEquals(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, rc);
-            Assert.assertFalse(res.toString().contains(HelloWorldServlet.RESPONSE_TEXT));
+            // The response body may be empty (in which case it is null)
+            String body = res.toString();
+            Assert.assertTrue(body, body == null || !body.contains(HelloWorldServlet.RESPONSE_TEXT));
         } finally {
             factory.removeRegistration(registrationID);
         }

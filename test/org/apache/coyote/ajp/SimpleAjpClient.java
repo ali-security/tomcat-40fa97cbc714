@@ -283,6 +283,15 @@ public class SimpleAjpClient {
         socket = SocketFactory.getDefault().createSocket(host, port);
     }
 
+    /*
+     * Connect with a read timeout (in milliseconds) so that a test fails
+     * rather than blocks if the server never sends an expected message.
+     */
+    public void connect(int soTimeout) throws IOException {
+        connect();
+        socket.setSoTimeout(soTimeout);
+    }
+
     public void disconnect() throws IOException {
         socket.close();
         socket = null;
