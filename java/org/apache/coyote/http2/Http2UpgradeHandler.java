@@ -1347,12 +1347,9 @@ class Http2UpgradeHandler extends AbstractStream implements InternalHttpUpgradeH
             stream.checkState(FrameType.HEADERS);
             stream.receivedStartOfHeaders(headersEndStream);
             closeIdleStreams(streamId);
-            if (localSettings.getMaxConcurrentStreams() < activeRemoteStreamCount.incrementAndGet()) {
-                activeRemoteStreamCount.decrementAndGet();
-                throw new StreamException(sm.getString("upgradeHandler.tooManyRemoteStreams",
-                        Long.toString(localSettings.getMaxConcurrentStreams())),
-                        Http2Error.REFUSED_STREAM, streamId);
-            }
+            // The maxConcurrentStreams limit is enforced in headersEnd() once
+            // the header block has been fully processed.
+            activeRemoteStreamCount.incrementAndGet();
             return stream;
         } else {
             if (log.isDebugEnabled()) {
@@ -1397,12 +1394,24 @@ class Http2UpgradeHandler extends AbstractStream implements InternalHttpUpgradeH
 
 
     @Override
-    public void headersEnd(int streamId) throws ConnectionException {
+    public void headersEnd(int streamId) throws Http2Exception {
         Stream stream = getStream(streamId, connectionState.get().isNewStreamAllowed());
         if (stream != null) {
             setMaxProcessedStream(streamId);
             if (stream.isActive()) {
                 if (stream.receivedEndOfHeaders()) {
+
+                    // The limit has to be enforced here, after the HPACK
+                    // encoded header block has been fully read and decoded, so
+                    // that the HPACK dynamic table stays in sync with the
+                    // client's. Refusing the stream earlier, in headersStart(),
+                    // meant the header block was skipped without being decoded.
+                    if (localSettings.getMaxConcurrentStreams() < activeRemoteStreamCount.get()) {
+                        activeRemoteStreamCount.decrementAndGet();
+                        throw new StreamException(sm.getString("upgradeHandler.tooManyRemoteStreams",
+                                Long.toString(localSettings.getMaxConcurrentStreams())),
+                                Http2Error.REFUSED_STREAM, streamId);
+                    }
                     // Valid new stream reduces the overhead count
                     reduceOverheadCount();
                     processStreamOnContainerThread(stream);
