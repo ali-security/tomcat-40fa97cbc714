@@ -29,6 +29,7 @@ import java.util.Hashtable;
 import java.util.List;
 
 import javax.naming.AuthenticationException;
+import javax.naming.CommunicationException;
 import javax.naming.NamingEnumeration;
 import javax.naming.NamingException;
 import javax.naming.directory.Attributes;
@@ -160,6 +161,28 @@ public class TestJNDIRealm {
     @Test
     public void testBindAsUserAuthenticationDefaultCorrectPassword() throws Exception {
         doTestBindAsUser(null, PASSWORD, true);
+    }
+
+    @Test
+    public void testBindAsUserRestoresEnvironmentOnError() throws Exception {
+        // GIVEN
+        JNDIRealm realm = buildBindRealm("EXTERNAL");
+        DirContext dirContext = getDirContext(realm);
+        TesterLdapDirContext ldap = (TesterLdapDirContext) Proxy.getInvocationHandler(dirContext);
+        ldap.setBindFailure(new CommunicationException("test-connection-failure"));
+
+        // WHEN
+        try {
+            realm.bindAsUser(dirContext,
+                    new JNDIRealm.User(USER, USER_DN, null, null, null), WRONG_PASSWORD);
+            Assert.fail("Expected the bind failure to be propagated");
+        } catch (CommunicationException expected) {
+            // Expected
+        }
+
+        // THEN
+        Assert.assertEquals(Collections.singletonList("simple"), ldap.getBindMechanisms());
+        assertEnvironmentRestored(ldap, "EXTERNAL");
     }
 
 

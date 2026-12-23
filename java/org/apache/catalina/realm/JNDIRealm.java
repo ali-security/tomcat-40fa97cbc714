@@ -1836,11 +1836,10 @@ public class JNDIRealm extends RealmBase {
         // Preserve the current context environment parameters
         Hashtable<?, ?> preservedEnvironment = context.getEnvironment();
 
-        userCredentialsAdd(context, dn, credentials);
-
         // Elicit an LDAP bind operation
         boolean validated = false;
         try {
+            userCredentialsAdd(context, dn, credentials);
             // Check credentials by performing a simple bind
             context.addToEnvironment(Context.SECURITY_AUTHENTICATION, AUTHENTICATION_NAME_SIMPLE);
             if (containerLog.isTraceEnabled()) {
@@ -1853,11 +1852,11 @@ public class JNDIRealm extends RealmBase {
             if (containerLog.isTraceEnabled()) {
                 containerLog.trace("  bind attempt failed");
             }
+        } finally {
+            // Restore any previously configured authentication mechanism
+            restoreEnvironmentParameter(context, Context.SECURITY_AUTHENTICATION, preservedEnvironment);
+            userCredentialsRemove(context);
         }
-
-        // Restore any previously configured authentication mechanism
-        restoreEnvironmentParameter(context, Context.SECURITY_AUTHENTICATION, preservedEnvironment);
-        userCredentialsRemove(context);
 
         return validated;
     }
