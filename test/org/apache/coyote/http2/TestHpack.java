@@ -128,6 +128,46 @@ public class TestHpack {
     }
 
 
+    /*
+     * Bug 64830. A failed decode must not leave partial header data behind
+     * that then leaks into the next header decoded by the same decoder.
+     */
+    @Test
+    public void testNoDataLeakAfterFailedDecode() throws Exception {
+        MimeHeaders headers = new MimeHeaders();
+        headers.setValue("X-test").setString("foobar");
+        ByteBuffer output = ByteBuffer.allocate(512);
+        HpackEncoder encoder = new HpackEncoder();
+        encoder.encode(headers, output);
+        // Hack the output buffer to extend the EOS marker for the header value
+        // by another byte so decoding fails after "foobar" has been decoded
+        output.array()[7] = (byte) -122;
+        output.put((byte) -1);
+        output.flip();
+        MimeHeaders headers2 = new MimeHeaders();
+        HpackDecoder decoder = new HpackDecoder();
+        decoder.setHeaderEmitter(new HeadersListener(headers2));
+        try {
+            decoder.decode(output);
+            Assert.fail("Expected HpackException");
+        } catch (HpackException expected) {
+            // Expected
+        }
+
+        MimeHeaders headers3 = new MimeHeaders();
+        headers3.setValue("X-other").setString("value");
+        ByteBuffer output2 = ByteBuffer.allocate(512);
+        new HpackEncoder().encode(headers3, output2);
+        output2.flip();
+        MimeHeaders headers4 = new MimeHeaders();
+        decoder.setHeaderEmitter(new HeadersListener(headers4));
+        decoder.decode(output2);
+        Assert.assertEquals(1, headers4.size());
+        Assert.assertEquals("x-other", headers4.getName(0).toString());
+        Assert.assertEquals("value", headers4.getValue(0).toString());
+    }
+
+
     private void doTestHeaderValueBug60451(String filename) throws HpackException {
         String headerName = "Content-Disposition";
         String headerValue = "attachment;filename=\"" + filename + "\"";
