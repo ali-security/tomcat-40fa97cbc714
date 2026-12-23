@@ -156,6 +156,77 @@ public class TestRequestUtil {
         doTestNormalize("/a/b/./", "/a/b/");
     }
 
+    @Test
+    public void testNormalize28() {
+        doTestNormalize("/a//b///c////", "/a/b/c/");
+    }
+
+    @Test
+    public void testNormalize29() {
+        doTestNormalize("/a/./b/././c/.", "/a/b/c");
+    }
+
+    @Test
+    public void testNormalize30() {
+        doTestNormalize("/a/b/../c/d/../../e/..", "/a");
+    }
+
+    @Test
+    public void testNormalize31() {
+        doTestNormalize("/a/.b/..c/.../d", "/a/.b/..c/.../d");
+    }
+
+    /*
+     * Normalization must be linear in the length of the input. Previously
+     * each "//", "/./" and "/../" was removed by rebuilding the whole String
+     * which was O(n^2) for input with many such sequences.
+     */
+    @Test(timeout = 10000)
+    public void testNormalizeLongSlashRun() {
+        StringBuilder input = new StringBuilder("/a");
+        for (int i = 0; i < 200000; i++) {
+            input.append('/');
+        }
+        input.append('b');
+        doTestNormalize(input.toString(), "/a/b");
+    }
+
+    @Test(timeout = 10000)
+    public void testNormalizeManyDotSegments() {
+        StringBuilder input = new StringBuilder("/a");
+        for (int i = 0; i < 200000; i++) {
+            input.append("/.");
+        }
+        input.append("/b");
+        doTestNormalize(input.toString(), "/a/b");
+    }
+
+    @Test(timeout = 10000)
+    public void testNormalizeManyDotDotSegments() {
+        StringBuilder input = new StringBuilder("/");
+        for (int i = 0; i < 200000; i++) {
+            input.append("a/");
+        }
+        for (int i = 0; i < 200000; i++) {
+            input.append("../");
+        }
+        input.append('b');
+        doTestNormalize(input.toString(), "/b");
+    }
+
+    @Test(timeout = 10000)
+    public void testNormalizeManyDotDotSegmentsOutsideContext() {
+        StringBuilder input = new StringBuilder("/");
+        for (int i = 0; i < 200000; i++) {
+            input.append("a/");
+        }
+        for (int i = 0; i < 200001; i++) {
+            input.append("../");
+        }
+        input.append('b');
+        doTestNormalize(input.toString(), null);
+    }
+
     private void doTestNormalize(String input, String expected) {
         Assert.assertEquals(expected,RequestUtil.normalize(input));
     }

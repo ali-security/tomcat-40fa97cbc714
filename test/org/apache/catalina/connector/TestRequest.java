@@ -1064,6 +1064,29 @@ public class TestRequest extends TomcatBaseTest {
     }
 
 
+    @Test
+    public void testGetContextPathMultiSegmentMultipleSlashes() {
+        doTestGetContextPath("/a/b", "/a//b/c", "/a//b");
+        doTestGetContextPath("/a/b", "/a///b///c", "/a///b");
+    }
+
+
+    /*
+     * A long run of '/' after the context path must not create a candidate
+     * context path for every '/' in the run as each candidate is decoded and
+     * normalized which made processing such a URI O(n^2).
+     */
+    @Test(timeout = 10000)
+    public void testGetContextPathLongSlashRun() {
+        StringBuilder uri = new StringBuilder("/examples");
+        for (int i = 0; i < 200000; i++) {
+            uri.append('/');
+        }
+        uri.append("../x");
+        doTestGetContextPath("/examples", uri.toString(), "/examples");
+    }
+
+
     private static void doTestGetContextPath(String canonicalContextPath, String requestUri, String expected) {
         ServletContext servletContext = EasyMock.createMock(ServletContext.class);
         EasyMock.expect(servletContext.getContextPath()).andStubReturn(canonicalContextPath);
